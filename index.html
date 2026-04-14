@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Hand VFX - Interactive Gesture Magic</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #video {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            opacity: 0.3;
+            filter: contrast(1.2) saturate(0.8);
+        }
+        
+        #canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+        
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            padding: 16px 24px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(20px);
+            border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            pointer-events: auto;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 90vw;
+        }
+        
+        .mode-btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 30px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .mode-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .mode-btn:hover::before {
+            left: 100%;
+        }
+        
+        .mode-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 255, 255, 0.3);
+        }
+        
+        .mode-btn.active {
+            background: linear-gradient(135deg, #00f5ff, #0066ff);
+            box-shadow: 0 0 30px rgba(0, 245, 255, 0.5);
+        }
+        
+        .mode-btn.fire.active {
+            background: linear-gradient(135deg, #ff6b35, #f7931e);
+            box-shadow: 0 0 30px rgba(255, 107, 53, 0.5);
+        }
+        
+        .mode-btn.lightning.active {
+            background: linear-gradient(135deg, #00ff88, #00ccff);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.5);
+        }
+        
+        .mode-btn.galaxy.active {
+            background: linear-gradient(135deg, #9d4edd, #ff006e);
+            box-shadow: 0 0 30px rgba(157, 78, 221, 0.5);
+        }
+        
+        .mode-btn.rainbow.active {
+            background: linear-gradient(135deg, #ff006e, #ffbe0b, #00f5ff);
+            box-shadow: 0 0 30px rgba(255, 0, 110, 0.5);
+        }
+        
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, #1a1a2e 0%, #000 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            pointer-events: auto;
+        }
+        
+        .title {
+            font-size: clamp(2rem, 8vw, 5rem);
+            font-weight: 900;
+            background: linear-gradient(135deg, #00f5ff, #ff006e, #ffbe0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-align: center;
+            margin-bottom: 20px;
+            animation: glow 3s ease-in-out infinite;
+            text-shadow: 0 0 60px rgba(0, 245, 255, 0.5);
+        }
+        
+        @keyframes glow {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.3); }
+        }
+        
+        .subtitle {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 1.2rem;
+            margin-bottom: 40px;
+            text-align: center;
+            max-width: 600px;
+            padding: 0 20px;
+        }
+        
+        #start-btn {
+            padding: 20px 60px;
+            font-size: 1.3rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 50px;
+            background: linear-gradient(135deg, #00f5ff, #0066ff);
+            color: #fff;
+            cursor: pointer;
+            box-shadow: 0 0 40px rgba(0, 245, 255, 0.4);
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        #start-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 60px rgba(0, 245, 255, 0.6);
+        }
+        
+        .gesture-hint {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 15px 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .gesture-hint span {
+            display: block;
+            margin: 5px 0;
+        }
+        
+        .gesture-hint .pinch { color: #ff6b35; }
+        .gesture-hint .swipe { color: #00f5ff; }
+        
+        #fps {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #00ff88;
+            font-family: monospace;
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 15px;
+            border-radius: 10px;
+        }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 1.2rem;
+            display: none;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #00f5ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                bottom: 10px;
+                padding: 12px 16px;
+                gap: 8px;
+            }
+            
+            .mode-btn {
+                padding: 10px 16px;
+                font-size: 12px;
+            }
+            
+            .gesture-hint {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <video id="video" playsinline></video>
+        <canvas id="canvas"></canvas>
+        <div id="ui-layer">
+            <div id="fps">FPS: 60</div>
+            <div class="gesture-hint">
+                <span class="pinch">👌 Pinch = Spark Burst</span>
+                <span class="swipe">✋ Fast Move = Energy Wave</span>
+            </div>
+            <div class="controls">
+                <button class="mode-btn active" data-mode="cyberpunk">Cyberpunk</button>
+                <button class="mode-btn fire" data-mode="fire">Fire</button>
+                <button class="mode-btn lightning" data-mode="lightning">Lightning</button>
+                <button class="mode-btn galaxy" data-mode="galaxy">Galaxy</button>
+                <button class="mode-btn rainbow" data-mode="rainbow">Rainbow</button>
+                <button class="mode-btn" data-mode="all">All FX</button>
+            </div>
+        </div>
+        
+        <div id="start-screen">
+            <h1 class="title">NEON HAND VFX</h1>
+            <p class="subtitle">Experience cinematic gesture magic with real-time hand tracking. Create stunning particle trails, electric arcs, and explosive effects with your hands.</p>
+            <button id="start-btn">✨ Start Experience</button>
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <div>Loading AI Models...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Application State
+        const state = {
+            mode: 'cyberpunk',
+            isRunning: false,
+            hands: [],
+            particles: [],
+            lightningBolts: [],
+            energyWaves: [],
+            sparks: [],
+            trails: [],
+            lastTime: 0,
+            pinchDetected: false,
+            lastPinchTime: 0,
+            handSpeed: 0,
+            lastHandPositions: new Map(),
+            frameCount: 0,
+            lastFpsTime: 0
+        };
+
+        // Color Themes
+        const themes = {
+            cyberpunk: {
+                primary: '#00f5ff',
+                secondary: '#ff006e',
+                accent: '#ffbe0b',
+                glow: 'rgba(0, 245, 255, 0.8)',
+                particleColors: ['#00f5ff', '#0066ff', '#ff006e']
+            },
+            fire: {
+                primary: '#ff6b35',
+                secondary: '#f7931e',
+                accent: '#ffcc00',
+                glow: 'rgba(255, 107, 53, 0.8)',
+                particleColors: ['#ff6b35', '#f7931e', '#ffcc00', '#ff4500']
+            },
+            lightning: {
+                primary: '#00ff88',
+                secondary: '#00ccff',
+                accent: '#ffffff',
+                glow: 'rgba(0, 255, 136, 0.8)',
+                particleColors: ['#00ff88', '#00ccff', '#ffffff', '#88ff00']
+            },
+            galaxy: {
+                primary: '#9d4edd',
+                secondary: '#ff006e',
+                accent: '#3a0ca3',
+                glow: 'rgba(157, 78, 221, 0.8)',
+                particleColors: ['#9d4edd', '#ff006e', '#3a0ca3', '#7209b7']
+            },
+            rainbow: {
+                primary: '#ff006e',
+                secondary: '#00f5ff',
+                accent: '#ffbe0b',
+                glow: 'rgba(255, 0, 110, 0.8)',
+                particleColors: ['#ff006e', '#ffbe0b', '#00f5ff', '#06ffa5', '#9d4edd']
+            }
+        };
+
+        // DOM Elements
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const loading = document.getElementById('loading');
+        const fpsDisplay = document.getElementById('fps');
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Particle Class
+        class Particle {
+            constructor(x, y, type, color) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.color = color;
+                this.life = 1;
+                this.decay = Math.random() * 0.02 + 0.01;
+                this.size = Math.random() * 4 + 2;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                
+                if (type === 'fire') {
+                    this.vy = -Math.random() * 3 - 1;
+                    this.decay = 0.015;
+                    this.size = Math.random() * 6 + 3;
+                } else if (type === 'spark') {
+                    this.vx *= 8;
+                    this.vy *= 8;
+                    this.decay = 0.03;
+                    this.size = Math.random() * 3 + 1;
+                }
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+                
+                if (this.type === 'fire') {
+                    this.size *= 0.98;
+                    this.vx *= 0.98;
+                } else if (this.type === 'spark') {
+                    this.vy += 0.2; // gravity
+                    this.vx *= 0.95;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.globalCompositeOperation = 'lighter';
+                
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, 0,
+                    this.x, this.y, this.size * 2
+                );
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.5, this.color);
+                gradient.addColorStop(1, 'transparent');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+
+        // Lightning Bolt Class
+        class LightningBolt {
+            constructor(x1, y1, x2, y2, color) {
+                this.x1 = x1;
+                this.y1 = y1;
+                this.x2 = x2;
+                this.y2 = y2;
+                this.color = color;
+                this.life = 1;
+                this.segments = this.generateSegments();
+            }
+
+            generateSegments() {
+                const segments = [];
+                const numSegments = 8;
+                let x = this.x1;
+                let y = this.y1;
+                const dx = (this.x2 - this.x1) / numSegments;
+                const dy = (this.y2 - this.y1) / numSegments;
+
+                for (let i = 0; i < numSegments; i++) {
+                    const nextX = x + dx + (Math.random() - 0.5) * 30;
+                    const nextY = y + dy + (Math.random() - 0.5) * 30;
+                    segments.push({ x1: x, y1: y, x2: nextX, y2: nextY });
+                    x = nextX;
+                    y = nextY;
+                }
+                segments.push({ x1: x, y1: y, x2: this.x2, y2: this.y2 });
+                return segments;
+            }
+
+            update() {
+                this.life -= 0.05;
+                if (Math.random() > 0.7) {
+                    this.segments = this.generateSegments();
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = this.life;
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = this.color;
+                ctx.lineCap = 'round';
+
+                ctx.beginPath();
+                this.segments.forEach((seg, i) => {
+                    if (i === 0) ctx.moveTo(seg.x1, seg.y1);
+                    ctx.lineTo(seg.x2, seg.y2);
+                });
+                ctx.stroke();
+
+                // Inner bright core
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1;
+                ctx.shadowBlur = 10;
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+
+        // Energy Wave Class
+        class EnergyWave {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = 10;
+                this.maxRadius = 200;
+                this.color = color;
+                this.life = 1;
+                this.speed = 8;
+            }
+
+            update() {
+                this.radius += this.speed;
+                this.life = 1 - (this.radius / this.maxRadius);
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalAlpha = this.life * 0.6;
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 4;
+                ctx.shadowBlur = 30;
+                ctx.shadowColor = this.color;
+                
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Secondary ring
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * 0.7, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+
+        // Spark Burst Class
+        class SparkBurst {
+            constructor(x, y, colors) {
+                this.x = x;
+                this.y = y;
+                this.colors = colors;
+                this.life = 1;
+                this.particles = [];
+                
+                for (let i = 0; i < 30; i++) {
+                    const angle = (Math.PI * 2 / 30) * i + Math.random() * 0.5;
+                    const speed = Math.random() * 10 + 5;
+                    this.particles.push({
+                        x: x,
+                        y: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        size: Math.random() * 4 + 2,
+                        life: 1
+                    });
+                }
+            }
+
+            update() {
+                this.life -= 0.02;
+                this.particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vx *= 0.95;
+                    p.vy *= 0.95;
+                    p.vy += 0.3; // gravity
+                    p.life -= 0.03;
+                    p.size *= 0.97;
+                });
+                this.particles = this.particles.filter(p => p.life > 0);
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                
+                this.particles.forEach(p => {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                
+                ctx.restore();
+            }
+        }
+
+        // Trail Point Class
+        class TrailPoint {
+            constructor(x, y, color, size) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = size;
+                this.life = 1;
+   
